@@ -13,11 +13,13 @@ from core.exp_json import ExportJson, export_to_json
 
 def checkForUpdates(): 
     try:
-        response = requests.get('https://api.github.com/repos/B0lg0r0v/Elyzer/releases/latest')
-    except requests.exceptions.ConnectionError:
-        #print(f'{Fore.RED}No internet connection.{Fore.RESET}')
-        print(Colors.red("No internet connection."))
-        exit()    
+        response = requests.get(
+            'https://api.github.com/repos/mochabyte0x/Elyzer/releases/latest',
+            timeout=3
+        )
+        response.raise_for_status()
+    except requests.exceptions.RequestException:
+        return
     
     latestRelease = json.loads(response.text)
 
