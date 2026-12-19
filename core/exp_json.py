@@ -121,6 +121,8 @@ class ExportJson:
                 result['external_checks']['abuseipdb'] = parse_key_value(section)
             elif section.startswith('Checking with IPQualityScore'):
                 result['external_checks']['ipqualityscore'] = parse_key_value(section)
+            elif section.startswith('Checking with NetAPI'):
+                result['external_checks']['netapi'] = parse_key_value(section)
 
         return result
     

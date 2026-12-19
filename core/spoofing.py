@@ -7,6 +7,7 @@ import dns.resolver
 from core.utils import Utils
 from core.colors import Colors
 from email.parser import BytesParser
+from email.utils import parseaddr
 
 class Spoofing:
 
@@ -21,6 +22,84 @@ class Spoofing:
             self.api_key_driftnet = None
         else:
             self.api_key_driftnet = os.environ['DRIFTNET_API'] # Get your API key here: https://driftnet.io
+
+    #------------------------NetAPI compromised lookup (free, no API key)------------------------#
+
+    NETAPI_CHECK_URL = "https://netapi.com/api-json/"
+
+    # Asks the keyless "compromised-check" method about one IP address or domain.
+    # Returns the JSON answer as a dict, or None when the lookup could not be done.
+    def netapi_lookup(self, value):
+        cache = self.__dict__.setdefault('_netapi_cache', {})
+        if value in cache:
+            return cache[value]
+
+        result = None
+        try:
+            response = requests.get(self.NETAPI_CHECK_URL, params={'method': 'compromised-check', 'value': value}, timeout=10)
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, dict) and 'listed_now' in data:
+                    result = data
+        except (requests.exceptions.RequestException, ValueError):
+            result = None
+
+        cache[value] = result
+        return result
+
+    # Collects the sender domains (From and Return-Path) of the header, lower case, without duplicates.
+    def netapi_sender_domains(self, content):
+        domains = []
+        for field in ('from', 'return-path'):
+            raw = content[field]
+            if raw is None:
+                continue
+            address = parseaddr(str(raw))[1]
+            if '@' not in address:
+                continue
+            domain = address.rsplit('@', 1)[1].strip().strip('.').lower()
+            if '.' in domain and domain not in domains:
+                domains.append(domain)
+        return domains
+
+    # Prints the NetAPI result for the sending IP address and the sender domains and adds it to the report.
+    # Only the IP address and the domains found in the header are sent to NetAPI. Not used in the no-dns mode.
+    def netapi_check(self, report, filteredIpv4, authResultOrigIP, content):
+
+        print(self.colors.magenta("\nChecking with NetAPI..."))
+        report.append('\n\nChecking with NetAPI...\n')
+
+        targets = []
+        if filteredIpv4:
+            targets.append(('IP', filteredIpv4[0]))
+        elif authResultOrigIP:
+            targets.append(('IP', authResultOrigIP[0]))
+        for domain in self.netapi_sender_domains(content):
+            targets.append(('Domain', domain))
+
+        if not targets:
+            print(self.colors.white("Could not detect SMTP Server. Manual reviewing required."))
+            report.append('Could not detect SMTP Server. Manual reviewing required.')
+            return
+
+        for kind, value in targets:
+            data = self.netapi_lookup(value)
+            label = f'{kind} {value}'
+
+            if data is None:
+                line = 'lookup failed, check manually'
+                print(f'{label}: {self.colors.white(line)}')
+            elif data.get('listed_now'):
+                line = f'LISTED NOW (last seen {data.get("last_seen")}, {data.get("block_reason")})'
+                print(f'{label}: {self.colors.red(line)}')
+            elif data.get('listed_ever'):
+                line = f'not listed now, listed before (last seen {data.get("last_seen")}, {data.get("block_reason")})'
+                print(f'{label}: {self.colors.yellow(line)}')
+            else:
+                line = 'not listed'
+                print(f'{label}: {self.colors.green(line)}')
+
+            report.append(f'{label}: {line}\n')
 
     #--------------------- This is the "all checks" function. It performs actively DNS resolution. ---------------------#
 
@@ -492,6 +571,10 @@ class Spoofing:
             print(self.colors.white("Could not detect SMTP Server. Manual reviewing required."))
             report.append(f'Could not detect SMTP Server. Manual reviewing required.')
         
+        #------------------------Check with NetAPI------------------------#
+
+        self.netapi_check(report, filteredIpv4, authResultOrigIP, content)
+
         return ''.join(report)
     
 
@@ -911,6 +994,10 @@ class Spoofing:
             print(self.colors.white("Could not detect SMTP Server. Manual reviewing required."))
             report.append(f'Could not detect SMTP Server. Manual reviewing required.')
         
+        #------------------------Check with NetAPI------------------------#
+
+        self.netapi_check(report, filteredIpv4, authResultOrigIP, content)
+
         return ''.join(report)
     
 
