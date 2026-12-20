@@ -105,6 +105,7 @@ Here's a quick overview of Elyzer's features:
  - Print interesting headers such as "Envelope-From"
  - Print MS-Exchange Headers
  - Spoofing / Phishing analyzer with optional passive DNS lookup
+ - Reputation of the sending IP address and the sender domains (From, Return-Path) in the free NetAPI compromised lists (no API key, https://netapi.com/compromised-urls/). Skipped in `-nd` mode
 
 *Spoofing / Phishing detection feature:*
 <p align="center">
